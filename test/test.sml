@@ -60,5 +60,18 @@ struct
     val () = checkString "bg rgb" ("\027[48;2;0;128;255m", A.bg (A.Rgb (0,128,255)))
     val () = checkString "fg default" ("\027[39m", A.fg A.Default)
     val () = checkString "sgr list" ("\027[1;4m", A.sgr [1,4])
+
+    (* Oversized SGR parameters must be dropped (never raise Overflow on 32-bit
+       int / MLton), keeping parse total and byte-identical across compilers. *)
+    val () = section "oversized SGR parameters"
+    val () = check "oversized SGR param dropped -> Sgr []"
+                 (List.exists (fn A.Sgr [] => true | _ => false)
+                              (A.parse "\027[99999999999m"))
+    val () = check "SGR param 2^31 dropped -> Sgr []"
+                 (List.exists (fn A.Sgr [] => true | _ => false)
+                              (A.parse "\027[2147483648m"))
+    val () = check "oversized param dropped, valid kept -> Sgr [1,4]"
+                 (List.exists (fn A.Sgr [1,4] => true | _ => false)
+                              (A.parse "\027[1;99999999999;4m"))
   in Harness.run () end
 end

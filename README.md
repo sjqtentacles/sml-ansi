@@ -65,6 +65,12 @@ Ansi.sgr [1,4]                   (* "\027[1;4m" — bold + underline *)
   round-trips as `ESC[1A`); `Unknown` fragments round-trip byte-for-byte.
 - The parser is linear and does not maintain terminal state; reconstructing a
   full virtual terminal screen is the job of a consumer (see `sml-vt`).
+- Numeric CSI/SGR parameters are accepted only within the signed 32-bit range
+  (`-2147483648` .. `2147483647`); an oversized parameter is silently dropped.
+  Both MLton and Poly/ML use a fixed-width default `int` (32-bit and 63-bit
+  respectively), so a plain `Int.fromString` on an oversized parameter would
+  raise `Overflow` on MLton while succeeding on Poly/ML — dropping it keeps the
+  parser total and its output byte-identical across compilers.
 
 ## Installing with smlpkg
 
