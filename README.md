@@ -57,6 +57,33 @@ Ansi.sgr [1,4]                   (* "\027[1;4m" — bold + underline *)
 | Other `ESC[...X` | `Unknown` | preserved verbatim (round-trips) |
 | Everything else | `Text` | passed through verbatim |
 
+## Example
+
+`make example` builds and runs [`examples/demo.sml`](examples/demo.sml), which
+builds an SGR-decorated string with `fg`/`sgr`/`reset`, parses it back into
+fragments, strips it to plain text, confirms `render (parse s) = s`, and
+parses a cursor-move/erase CSI sequence to show the other fragment shapes
+(output is byte-identical under MLton and Poly/ML):
+
+```
+Built string of length 29 bytes
+parse -> 7 fragments:
+  Sgr [31]
+  Text "warning"
+  Sgr [0]
+  Text " "
+  Sgr [1]
+  Text "bold"
+  Sgr [0]
+strip  -> "warning bold"
+render round-trips original string: true
+
+cursor/erase demo -> 3 fragments:
+  Cursor {row=SOME 5, col=SOME 10}
+  CursorMove {dir=#"A", n=2}
+  Erase {what=#"J", n=2}
+```
+
 ## Scope and limitations
 
 - Only **CSI** sequences (`ESC[`) are parsed; OSC (`ESC]`), DCS, SS2/SS3 and
