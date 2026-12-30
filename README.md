@@ -19,7 +19,7 @@ datatype fragment
   | Erase  of { what : char, n : int }      (* ESC[nJ (screen) / ESC[nK (line) *)
   | Scroll of { up : bool, n : int }        (* ESC[nS / ESC[nT *)
   | Save | Restore                          (* ESC[s / ESC[u *)
-  | Unknown of string                       (* unrecognised CSI, kept verbatim *)
+  | Unknown of string                       (* other or incomplete CSI, kept verbatim *)
 ```
 
 ## API sketch
@@ -42,6 +42,7 @@ Ansi.fg (Ansi.Idx 200)           (* "\027[38;5;200m" — 256-colour *)
 Ansi.fg (Ansi.Rgb (255,0,0))     (* "\027[38;2;255;0;0m" — truecolor *)
 Ansi.bg (Ansi.Rgb (0,128,255))   (* "\027[48;2;0;128;255m" *)
 Ansi.sgr [1,4]                   (* "\027[1;4m" — bold + underline *)
+(* negative parameters are written as 0, colour components clamped to 0..255 *)
 ```
 
 ## Handled escape sequences
@@ -54,7 +55,8 @@ Ansi.sgr [1,4]                   (* "\027[1;4m" — bold + underline *)
 | `ESC[nJ` / `ESC[nK` | `Erase` | erase screen / erase line |
 | `ESC[nS` / `ESC[nT` | `Scroll` | scroll up / down |
 | `ESC[s` / `ESC[u` | `Save` / `Restore` | cursor position |
-| Other `ESC[...X` | `Unknown` | preserved verbatim (round-trips) |
+| Other `ESC[...X`, `ESC[?25h`, `ESC[4:3m`, `ESC[2~` | `Unknown` | preserved verbatim (round-trips) |
+| `ESC[...` cut short | `Unknown` | up to the end of input or the first byte that cannot belong to it |
 | Everything else | `Text` | passed through verbatim |
 
 ## Example
@@ -87,13 +89,19 @@ cursor/erase demo -> 3 fragments:
 ## Scope and limitations
 
 - Only **CSI** sequences (`ESC[`) are parsed; OSC (`ESC]`), DCS, SS2/SS3 and
-  other escape sequences are treated as `Text`.
+  other escape sequences are treated as `Text`. `strip` removes the ESC byte of
+  such sequences but not the rest of them.
+- A typed fragment is produced only for plain digits-and-`;` parameters. A
+  sequence with a private marker (`?`, `>`, `<`, `=`), a `:` sub-parameter or an
+  intermediate byte is `Unknown`. An empty parameter keeps its place and means
+  the default: `ESC[;5H` is column 5, `ESC[;1m` is `Sgr [0, 1]`.
 - `render` re-emits movement/erase/scroll counts explicitly (e.g. `ESC[A`
   round-trips as `ESC[1A`); `Unknown` fragments round-trip byte-for-byte.
 - The parser is linear and does not maintain terminal state; reconstructing a
   full virtual terminal screen is the job of a consumer (see `sml-vt`).
-- Numeric CSI/SGR parameters are accepted only within the signed 32-bit range
-  (`-2147483648` .. `2147483647`); an oversized parameter is silently dropped.
+- Numeric CSI/SGR parameters are accepted only up to `2147483647`. An oversized
+  SGR parameter is silently dropped; an oversized position or count means the
+  default.
   Both MLton and Poly/ML use a fixed-width default `int` (32-bit and 63-bit
   respectively), so a plain `Int.fromString` on an oversized parameter would
   raise `Overflow` on MLton while succeeding on Poly/ML — dropping it keeps the
